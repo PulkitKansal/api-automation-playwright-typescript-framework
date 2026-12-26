@@ -61,12 +61,13 @@ jobs:
           retention-days: 14
 
   deploy-report:
-    name: Publish API report to GitHub Pages
+    name: Publish API Dashboard and Report
     needs: api-tests
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     permissions:
+      contents: read
       pages: write
       id-token: write
 
@@ -75,7 +76,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Download Playwright HTML report
@@ -84,13 +85,27 @@ jobs:
           name: playwright-api-report
           path: playwright-report
 
+      - name: Download Playwright test results
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-api-results
+          path: test-results
+
+      - name: Generate custom API dashboard
+        run: node scripts/generate-dashboard.js
+
+      - name: Combine dashboard and detailed report
+        run: |
+          mkdir -p site/report
+          cp -R playwright-report/. site/report/
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: playwright-report
+          path: site
 
       - name: Deploy to GitHub Pages
         id: deployment
