@@ -1,3 +1,4 @@
+
 name: Playwright API Automation
 
 on:
@@ -10,26 +11,37 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: api-automation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api-tests:
     name: Typecheck and API tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
       - name: TypeScript typecheck
         run: npm run typecheck
+
       - name: Run API tests
         run: npm test
         env:
           API_BASE_URL: https://restful-booker.herokuapp.com
+
       - name: Upload Playwright HTML report
         if: always()
         uses: actions/upload-artifact@v4
@@ -38,6 +50,7 @@ jobs:
           path: playwright-report/
           if-no-files-found: warn
           retention-days: 14
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -46,3 +59,39 @@ jobs:
           path: test-results/
           if-no-files-found: warn
           retention-days: 14
+
+  deploy-report:
+    name: Publish API report to GitHub Pages
+    needs: api-tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Download Playwright HTML report
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-api-report
+          path: playwright-report
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: playwright-report
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
